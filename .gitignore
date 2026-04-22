@@ -1,0 +1,13 @@
+# Local secrets — never commit
+users.json
+.dashboard_config
+
+# Tracking exports
+it-tracking-*.json
+
+# Python
+*.pyc
+__pycache__/
+
+# macOS
+.DS_Store
