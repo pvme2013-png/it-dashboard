@@ -199,7 +199,7 @@ Every push to `main` on the GitHub repo (`pvme2013-png/it-dashboard`) triggers C
 - Try `https://github.com/pvme2013-png/it-dashboard/blob/main/index.html` as a fallback — you won't get the styled UI but the encrypted data is right there
 
 ### Case 5: `build.py` errors
-- **"`.pin` file not found"** — create it with `echo 568149 > .pin` (replace with actual PIN)
+- **"`.pin` file not found"** — create it with `echo YOUR_PIN > .pin` (replace with the real 6-digit PIN)
 - **"`.pin` must contain exactly 6 digits"** — check for stray whitespace or non-digit chars
 - **"No files matching users_*.csv"** — export fresh CSVs to `~/Documents/IT Access Data/`
 
