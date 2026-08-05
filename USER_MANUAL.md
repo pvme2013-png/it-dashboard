@@ -15,7 +15,7 @@ The IT Access Dashboard is Rothstein's quick-look, phone-friendly view of every 
 
 It's a **single static HTML file** (`index.html`) that holds AES-encrypted data. On sign-in, your password unlocks a master key that decrypts the data blob. If someone downloads the file from Cloudflare Pages without your password, they see encrypted bytes and nothing else.
 
-**Live URL:** `https://it-dashboard.pages.dev`
+**Live URL:** `https://it-dashboard-bcf.pages.dev`
 
 This app is for:
 
@@ -34,7 +34,7 @@ There is no ongoing hosting cost, no cloud database, no server. The dashboard is
 In any browser — mobile, tablet, or desktop:
 
 ```
-https://it-dashboard.pages.dev
+https://it-dashboard-bcf.pages.dev
 ```
 
 The first thing you see is a `🔒 IT Access Dashboard` sign-in screen with two fields — username and password.
@@ -250,7 +250,7 @@ Rothstein flagged this as a "later" task — currently the app is single-user in
 
 ## Publishing / auto-deploy
 
-Every push to `main` on the GitHub repo (`pvme2013-png/it-dashboard`) triggers Cloudflare Pages to rebuild and serve the new version at `it-dashboard.pages.dev`. Total round-trip: git push → live in ~30 seconds.
+Every push to `main` on the GitHub repo (`pvme2013-png/it-dashboard`) triggers Cloudflare Pages to rebuild and serve the new version at `it-dashboard-bcf.pages.dev`. Total round-trip: git push → live in ~30 seconds.
 
 There is no build step Cloudflare runs — it just serves whatever is at the repo root. That's why `index.html` has to be already-built before you commit.
 
@@ -284,7 +284,7 @@ You forgot to move the downloaded `index.html` into the repo + push. Steps 3-5 i
 
 Localstorage was cleared (browser reset, clearing cookies, incognito mode). Restore from your last **Export tracking** JSON via the **Import tracking** button.
 
-### Case 5: The dashboard is offline (`it-dashboard.pages.dev` won't load)
+### Case 5: The dashboard is offline (`it-dashboard-bcf.pages.dev` won't load)
 
 - Check `status.cloudflare.com` for Pages outages
 - Try loading `https://pvme2013-png.github.io/it-dashboard/` as a fallback (may or may not be enabled)
@@ -362,7 +362,7 @@ Non-technical definitions of terms in this manual.
 | **update.sh** | Convenience script that runs `build.py` and opens the result in your browser |
 | **manage_users.py** | Command-line tool for creating the very first admin. Do not use after bootstrap. |
 | **localStorage** | Browser-local storage where account-issued checkboxes live. Per-device, not synced. |
-| **Cloudflare Pages** | The static-site hosting service serving `it-dashboard.pages.dev` |
+| **Cloudflare Pages** | The static-site hosting service serving `it-dashboard-bcf.pages.dev` |
 | **Auto-deploy** | Every push to `main` triggers a rebuild and re-serve within ~30 seconds |
 
 ---
