@@ -1,4 +1,5 @@
 # Local secrets — never commit
+.pin
 users.json
 .dashboard_config
 

@@ -316,13 +316,11 @@
 <div id="login">
   <div class="login-card">
     <h1>🔒 IT Access Dashboard</h1>
-    <p>Sign in with your issued credentials.</p>
+    <p>Enter 6-digit PIN</p>
     <form id="login-form" autocomplete="off">
-      <label for="username">Username</label>
-      <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" autofocus style="letter-spacing: 0;">
-      <label for="pwd" style="margin-top:14px;">Password</label>
-      <input id="pwd" name="pwd" type="password" autocomplete="current-password">
-      <button type="submit" id="unlock-btn">Sign In</button>
+      <label for="pin">PIN</label>
+      <input id="pin" name="pin" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="off" autofocus style="letter-spacing: 8px; text-align: center; font-size: 20px;">
+      <button type="submit" id="unlock-btn">Unlock</button>
       <div id="login-error"></div>
     </form>
   </div>
@@ -335,7 +333,6 @@
       <div class="meta" id="meta"></div>
     </div>
     <div style="display:flex; align-items:center; gap:12px;">
-      <span id="user-badge" class="badge"></span>
       <button id="logout">Sign Out</button>
     </div>
   </header>
@@ -345,7 +342,6 @@
   <div class="tabs">
     <button class="tab active" data-tab="users">Users</button>
     <button class="tab" data-tab="groups">Groups</button>
-    <button class="tab" data-tab="admin" id="tab-admin" style="display:none;">Admin</button>
   </div>
 
   <div class="toolbar" id="toolbar-users">
@@ -404,59 +400,12 @@
     </table>
   </div>
 
-  <div id="panel-admin" style="display:none; flex:1; overflow:auto;">
-    <div class="admin-section">
-      <h2>Add New Account</h2>
-      <p>Creates a user, generates a random 16-character password, and produces an updated <code>index.html</code> for you to save and push to GitHub.</p>
-      <div class="admin-form">
-        <input type="text" id="new-username" placeholder="username (e.g. jane.doe)" autocomplete="off">
-        <select id="new-role">
-          <option value="admin">admin</option>
-          <option value="manager">manager</option>
-          <option value="viewer" selected>viewer</option>
-        </select>
-        <input type="text" id="new-password" placeholder="password (leave blank for random)" autocomplete="off">
-        <button id="btn-add-user">Add User</button>
-      </div>
-      <div id="new-user-result" class="pw-reveal" style="display:none;"></div>
-    </div>
-
-    <div class="admin-section">
-      <h2>Existing Accounts</h2>
-      <p>Reset a password or remove an account. Changes require you to save the downloaded <code>index.html</code> over the current one and push to GitHub.</p>
-      <table style="width:100%; margin-top:12px; font-size:13px;">
-        <thead><tr>
-          <th style="text-align:left; padding:8px; color:var(--muted); border-bottom:1px solid var(--border);">Username</th>
-          <th style="text-align:left; padding:8px; color:var(--muted); border-bottom:1px solid var(--border);">Role</th>
-          <th style="text-align:right; padding:8px; color:var(--muted); border-bottom:1px solid var(--border);">Actions</th>
-        </tr></thead>
-        <tbody id="accounts-list"></tbody>
-      </table>
-    </div>
-
-    <div class="admin-section">
-      <h2>Instructions</h2>
-      <p>After any change above, a new <strong>index.html</strong> is downloaded to your Downloads folder. To deploy:</p>
-      <ol style="color:var(--muted); font-size:13px; padding-left:20px;">
-        <li>Replace <code>~/IT-Dashboard/index.html</code> with the downloaded file</li>
-        <li>Commit &amp; push to GitHub (via GitHub Desktop or terminal)</li>
-        <li>Share the password with the new user via a secure channel</li>
-      </ol>
-    </div>
-  </div>
-</div>
-
-<div id="download-banner" class="download-banner">
-  <strong>✅ New index.html downloaded</strong>
-  Save it to <code>~/IT-Dashboard/</code> and push to GitHub.
 </div>
 
 <script>
 const ENC = __ENCRYPTED_PAYLOAD__;
 const TRACKING_KEY = "it_dashboard_issued_v1";
-const PRISTINE_HTML = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
 let DATA = null;
-let SESSION = { username: null, role: null, masterKeyRaw: null };
 let issued = loadIssued();
 let state = {
   tab: "users",
@@ -480,101 +429,58 @@ function b64decode(s) {
   return arr;
 }
 
-async function authenticate(username, password) {
-  const account = ENC.accounts.find(a => a.username.toLowerCase() === username.toLowerCase());
-  if (!account) throw new Error("invalid credentials");
-
-  const salt = b64decode(account.salt);
-  const wrappedNonce = b64decode(account.nonce);
-  const wrappedKey = b64decode(account.wrapped_master_key);
+async function authenticate(pin) {
+  const salt = b64decode(ENC.salt);
+  const nonce = b64decode(ENC.nonce);
+  const ct = b64decode(ENC.ciphertext);
 
   const baseKey = await crypto.subtle.importKey(
-    "raw", new TextEncoder().encode(password),
+    "raw", new TextEncoder().encode(pin),
     { name: "PBKDF2" }, false, ["deriveKey"]
   );
-  const kek = await crypto.subtle.deriveKey(
+  const key = await crypto.subtle.deriveKey(
     { name: "PBKDF2", salt, iterations: ENC.iterations, hash: "SHA-256" },
     baseKey,
     { name: "AES-GCM", length: 256 },
     false, ["decrypt"]
   );
 
-  const masterKeyRaw = await crypto.subtle.decrypt({ name: "AES-GCM", iv: wrappedNonce }, kek, wrappedKey);
-  const masterKey = await crypto.subtle.importKey(
-    "raw", masterKeyRaw, { name: "AES-GCM" }, false, ["decrypt"]
-  );
-
-  const dataNonce = b64decode(ENC.data.nonce);
-  const dataCt = b64decode(ENC.data.ciphertext);
-  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: dataNonce }, masterKey, dataCt);
-
-  SESSION = {
-    username: account.username,
-    role: account.role,
-    masterKeyRaw: new Uint8Array(masterKeyRaw),
-  };
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce }, key, ct);
   return JSON.parse(new TextDecoder().decode(plain));
 }
 
-async function wrapMasterKeyForPassword(password) {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const baseKey = await crypto.subtle.importKey(
-    "raw", new TextEncoder().encode(password),
-    { name: "PBKDF2" }, false, ["deriveKey"]
-  );
-  const kek = await crypto.subtle.deriveKey(
-    { name: "PBKDF2", salt, iterations: ENC.iterations, hash: "SHA-256" },
-    baseKey,
-    { name: "AES-GCM", length: 256 },
-    false, ["encrypt"]
-  );
-  const nonce = crypto.getRandomValues(new Uint8Array(12));
-  const wrapped = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv: nonce }, kek, SESSION.masterKeyRaw
-  );
-  return {
-    salt: b64encode(salt),
-    nonce: b64encode(nonce),
-    wrapped_master_key: b64encode(new Uint8Array(wrapped)),
-  };
-}
-
-function b64encode(bytes) {
-  let s = "";
-  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
-  return btoa(s);
-}
-
-function randomPassword(length = 16) {
-  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-  const arr = crypto.getRandomValues(new Uint8Array(length));
-  let out = "";
-  for (let i = 0; i < length; i++) out += chars[arr[i] % chars.length];
-  return out;
-}
-
 // ---------- LOGIN ----------
-document.getElementById("login-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const username = document.getElementById("username").value.trim();
-  const pwd = document.getElementById("pwd").value;
+async function tryUnlock() {
+  const pinInput = document.getElementById("pin");
+  const pin = pinInput.value;
   const err = document.getElementById("login-error");
   const btn = document.getElementById("unlock-btn");
+  if (!/^\d{6}$/.test(pin)) return;
   err.textContent = "";
   btn.disabled = true;
-  btn.textContent = "Signing in...";
+  btn.textContent = "Unlocking...";
   try {
-    DATA = await authenticate(username, pwd);
+    DATA = await authenticate(pin);
     document.getElementById("login").style.display = "none";
     document.getElementById("dashboard").classList.add("active");
     init();
   } catch (ex) {
-    err.textContent = "Invalid username or password.";
+    err.textContent = "Incorrect PIN.";
     btn.disabled = false;
-    btn.textContent = "Sign In";
-    document.getElementById("pwd").value = "";
-    document.getElementById("pwd").focus();
+    btn.textContent = "Unlock";
+    pinInput.value = "";
+    pinInput.focus();
   }
+}
+document.getElementById("login-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  tryUnlock();
+});
+document.getElementById("pin").addEventListener("input", (e) => {
+  // strip non-digits + auto-submit at 6 digits
+  const cleaned = e.target.value.replace(/\D/g, "");
+  if (cleaned !== e.target.value) e.target.value = cleaned;
+  if (cleaned.length === 6) tryUnlock();
 });
 
 document.getElementById("logout").addEventListener("click", () => {
@@ -585,11 +491,6 @@ document.getElementById("logout").addEventListener("click", () => {
 function init() {
   document.getElementById("meta").textContent =
     `Generated ${DATA.generated_at} · ${DATA.users.length} users · ${DATA.groups.length} groups`;
-  const badge = document.getElementById("user-badge");
-  badge.textContent = `${SESSION.username} · ${SESSION.role}`;
-  if (SESSION.role === "admin") badge.classList.add("active");
-  else badge.classList.add("public");
-  applyRolePermissions();
   renderStats();
   populateLicenseFilter();
   renderUsers();
@@ -622,37 +523,6 @@ function init() {
       renderGroups();
     });
   });
-}
-
-// Role-based permissions. Expand this object to customize what each role sees.
-// Every role currently gets full access; define restrictions here later.
-const ROLE_PERMISSIONS = {
-  admin:   { canViewUsers: true, canViewGroups: true, canEditIssued: true,  hideColumns: [] },
-  manager: { canViewUsers: true, canViewGroups: true, canEditIssued: true,  hideColumns: [] },
-  viewer:  { canViewUsers: true, canViewGroups: true, canEditIssued: false, hideColumns: [] },
-};
-
-function perms() {
-  return ROLE_PERMISSIONS[SESSION.role] || ROLE_PERMISSIONS.viewer;
-}
-
-function applyRolePermissions() {
-  const p = perms();
-  // Hide tabs the role cannot access
-  document.querySelector('.tab[data-tab="users"]').style.display  = p.canViewUsers  ? "" : "none";
-  document.querySelector('.tab[data-tab="groups"]').style.display = p.canViewGroups ? "" : "none";
-  if (!p.canViewUsers && p.canViewGroups) switchTab("groups");
-  // Disable issued checkboxes for roles that can't edit
-  if (!p.canEditIssued) {
-    document.getElementById("export-tracking").style.display = "none";
-    document.getElementById("import-tracking").style.display = "none";
-  }
-  // Show admin tab only for admins
-  if (SESSION.role === "admin") {
-    document.getElementById("tab-admin").style.display = "";
-    renderAccountsList();
-    wireAdminHandlers();
-  }
 }
 
 function renderStats() {
@@ -693,8 +563,6 @@ function switchTab(tab) {
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === tab));
   document.getElementById("panel-users").style.display = tab === "users" ? "" : "none";
   document.getElementById("panel-groups").style.display = tab === "groups" ? "" : "none";
-  document.getElementById("panel-admin").style.display = tab === "admin" ? "flex" : "none";
-  document.getElementById("panel-admin").style.flexDirection = "column";
   document.getElementById("toolbar-users").style.display = tab === "users" ? "" : "none";
   document.getElementById("toolbar-groups").style.display = tab === "groups" ? "" : "none";
 }
@@ -756,11 +624,10 @@ function renderUsers() {
       const blocked = u["Block credential"] === "True";
       const email = u["User principal name"] || "";
       const checked = issued[id] ? "checked" : "";
-      const disabled = perms().canEditIssued ? "" : "disabled";
       const licBadges = (u["Licenses"] || "").split("+").map(l => l.trim()).filter(Boolean)
         .map(l => `<span class="lic-badge">${escapeHtml(l)}</span>`).join(" ");
       return `<tr>
-        <td data-label="Issued"><input type="checkbox" class="issued-check" data-id="${escapeHtml(id)}" ${checked} ${disabled}></td>
+        <td data-label="Issued"><input type="checkbox" class="issued-check" data-id="${escapeHtml(id)}" ${checked}></td>
         <td data-label="Name"><strong>${escapeHtml(u["Display name"] || "")}</strong></td>
         <td class="email" data-label="Email">${escapeHtml(email)}<button class="copy-btn" data-copy="${escapeHtml(email)}">copy</button></td>
         <td data-label="Department">${escapeHtml(u["Department"] || u["Title"] || "")}</td>
@@ -883,117 +750,6 @@ function wireCopyButtons() {
   });
 }
 
-// ---------- ADMIN ----------
-function renderAccountsList() {
-  const tbody = document.getElementById("accounts-list");
-  tbody.innerHTML = ENC.accounts.map(a => `
-    <tr>
-      <td style="padding:8px;"><strong>${escapeHtml(a.username)}</strong></td>
-      <td style="padding:8px;"><span class="badge">${escapeHtml(a.role)}</span></td>
-      <td style="padding:8px; text-align:right;">
-        <button class="btn-secondary" data-reset="${escapeHtml(a.username)}">Reset Password</button>
-        <button class="btn-danger" data-remove="${escapeHtml(a.username)}">Remove</button>
-      </td>
-    </tr>
-  `).join("");
-
-  tbody.querySelectorAll("[data-remove]").forEach(b => {
-    b.onclick = () => removeAccount(b.dataset.remove);
-  });
-  tbody.querySelectorAll("[data-reset]").forEach(b => {
-    b.onclick = () => resetPassword(b.dataset.reset);
-  });
-}
-
-function wireAdminHandlers() {
-  document.getElementById("btn-add-user").onclick = addAccount;
-}
-
-async function addAccount() {
-  const username = document.getElementById("new-username").value.trim();
-  const role = document.getElementById("new-role").value;
-  let password = document.getElementById("new-password").value.trim();
-  const resultDiv = document.getElementById("new-user-result");
-
-  if (!username) { alert("Username required."); return; }
-  if (ENC.accounts.find(a => a.username.toLowerCase() === username.toLowerCase())) {
-    alert(`User '${username}' already exists.`); return;
-  }
-  if (!password) password = randomPassword(16);
-  if (password.length < 8) {
-    if (!confirm("Password is short (<8 chars). Continue anyway?")) return;
-  }
-
-  const wrapped = await wrapMasterKeyForPassword(password);
-  ENC.accounts.push({ username, role, ...wrapped });
-
-  resultDiv.style.display = "block";
-  resultDiv.innerHTML = `
-    <strong>✅ Account created: ${escapeHtml(username)} (${escapeHtml(role)})</strong>
-    <div class="pw" style="margin-top:8px;">${escapeHtml(password)}
-      <button class="copy-btn" data-copy="${escapeHtml(password)}" style="margin-left:12px; font-size:13px;">copy</button>
-    </div>
-    <div class="warn">⚠  Save this password now — it cannot be recovered. Share it via a secure channel.</div>
-  `;
-  wireCopyButtons();
-
-  document.getElementById("new-username").value = "";
-  document.getElementById("new-password").value = "";
-  renderAccountsList();
-  downloadUpdatedHTML();
-}
-
-async function resetPassword(username) {
-  const account = ENC.accounts.find(a => a.username === username);
-  if (!account) return;
-  const custom = prompt(`Reset password for ${username}. Leave blank for a random 16-char password.`);
-  if (custom === null) return;
-  const password = custom.trim() || randomPassword(16);
-
-  const wrapped = await wrapMasterKeyForPassword(password);
-  Object.assign(account, wrapped);
-
-  const resultDiv = document.getElementById("new-user-result");
-  resultDiv.style.display = "block";
-  resultDiv.innerHTML = `
-    <strong>✅ Password reset for: ${escapeHtml(username)}</strong>
-    <div class="pw" style="margin-top:8px;">${escapeHtml(password)}
-      <button class="copy-btn" data-copy="${escapeHtml(password)}" style="margin-left:12px; font-size:13px;">copy</button>
-    </div>
-    <div class="warn">⚠  Give this password to the user. The old password will stop working once the new index.html is pushed.</div>
-  `;
-  wireCopyButtons();
-  downloadUpdatedHTML();
-}
-
-function removeAccount(username) {
-  if (username === SESSION.username) {
-    alert("You cannot remove yourself while signed in.");
-    return;
-  }
-  if (!confirm(`Remove account '${username}'? They will lose access once the new index.html is pushed.`)) return;
-  ENC.accounts = ENC.accounts.filter(a => a.username !== username);
-  renderAccountsList();
-  downloadUpdatedHTML();
-}
-
-function downloadUpdatedHTML() {
-  const newHtml = PRISTINE_HTML.replace(
-    /const ENC = \{[\s\S]*?\};/,
-    "const ENC = " + JSON.stringify(ENC) + ";"
-  );
-  const blob = new Blob([newHtml], { type: "text/html" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "index.html";
-  a.click();
-  URL.revokeObjectURL(url);
-
-  const banner = document.getElementById("download-banner");
-  banner.classList.add("show");
-  setTimeout(() => banner.classList.remove("show"), 6000);
-}
 </script>
 </body>
 </html>
