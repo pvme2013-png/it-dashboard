@@ -407,6 +407,7 @@
       <option value="issued">Account issued</option>
       <option value="pending">Not issued</option>
     </select>
+    <button class="tool-btn" id="mark-all-issued" title="Mark every user currently visible in the table as issued">Mark all issued</button>
     <button class="tool-btn" id="export-tracking" title="Download account-issued tracking as JSON">Export tracking</button>
     <button class="tool-btn" id="import-tracking" title="Upload tracking JSON to restore checkmarks">Import tracking</button>
     <input type="file" id="import-file" accept="application/json" style="display:none;">
@@ -558,6 +559,7 @@ function init() {
   document.getElementById("search-groups").addEventListener("input", renderGroups);
   document.getElementById("filter-privacy").addEventListener("change", renderGroups);
 
+  document.getElementById("mark-all-issued").addEventListener("click", markAllIssued);
   document.getElementById("export-tracking").addEventListener("click", exportTracking);
   document.getElementById("import-tracking").addEventListener("click", () => document.getElementById("import-file").click());
   document.getElementById("import-file").addEventListener("change", importTracking);
@@ -708,6 +710,37 @@ function wireIssuedCheckboxes() {
       renderStats();
     };
   });
+}
+
+function markAllIssued() {
+  // Filter users the same way renderUsers does, then flag the currently-pending ones.
+  const q = document.getElementById("search-users").value.toLowerCase();
+  const licFilter = document.getElementById("filter-license").value;
+  const issuedFilter = document.getElementById("filter-issued").value;
+  const visible = DATA.users.filter(u => {
+    if (licFilter && !(u["Licenses"] || "").includes(licFilter)) return false;
+    const isIssued = !!issued[u["Object Id"]];
+    if (issuedFilter === "issued" && !isIssued) return false;
+    if (issuedFilter === "pending" && isIssued) return false;
+    if (!q) return true;
+    const hay = [
+      u["Display name"], u["User principal name"], u["Department"], u["Title"],
+      u["Mobile Phone"], u["First name"], u["Last name"]
+    ].join(" ").toLowerCase();
+    return hay.includes(q);
+  });
+  const toMark = visible.filter(u => !issued[u["Object Id"]]);
+  if (toMark.length === 0) {
+    alert("All currently-visible users are already marked issued.");
+    return;
+  }
+  const scope = (q || licFilter || issuedFilter) ? "in the current filter" : "in the tenant";
+  if (!confirm(`Mark ${toMark.length} user${toMark.length === 1 ? "" : "s"} ${scope} as issued?\n\nUndo by unchecking the box on individual users.`)) return;
+  const now = new Date().toISOString();
+  toMark.forEach(u => { issued[u["Object Id"]] = { at: now }; });
+  saveIssued();
+  renderStats();
+  renderUsers();
 }
 
 function exportTracking() {
